@@ -1,4 +1,12 @@
+<img width="1625" height="906" alt="image" src="https://github.com/user-attachments/assets/ab1e8322-45b7-4def-b724-7d399cddd884" />
+
+
+ 
  ## Project structure:
+
+<img width="1918" height="862" alt="image" src="https://github.com/user-attachments/assets/f9b4268d-da3e-45c5-a50d-3f298b81b61b" />
+
+ 
  ```
   LLM_wiki/
   ├── main.py                    # CLI entry (python main.py <command>)
