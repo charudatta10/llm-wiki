@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 from click.testing import CliRunner
 
+os.environ.pop("LLM_WIKI_MODEL", None)
+
 with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {"LLM_WIKI_ROOT": root}):
     from llm_wiki.cli import cli
     from llm_wiki import embeddings, ingest, query

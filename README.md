@@ -4,7 +4,47 @@ Turn a collection of notes into a Markdown wiki you can question from the comman
 
 [Architecture diagram](llm_wiki_architecture.png) · [Example sources](sources/) · [Wiki pages](wiki/) · [MIT license](LICENSE)
 
-## Try the included machine learning example
+## Run locally without API keys
+
+The local mode uses a downloaded chat model for summaries and answers. It ranks Markdown and text files by cosine similarity over hashed word counts. It stores one page per source in `wiki-local/` and leaves the cloud index in `wiki/` untouched. This mode is useful for small collections with overlapping terms.
+
+### Set up once
+
+From the repository root, use Python 3.12 with uv. The following commands install the tested CPU stack and download about 1 GB of model weights from [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct). The model is a separate download.
+
+```sh
+uv venv --python 3.12
+uv pip install -e . transformers==4.57.6
+uv pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+```
+
+Activate the environment with `.venv\Scripts\Activate.ps1` in PowerShell or `source .venv/bin/activate` in Bash, then run
+
+```sh
+python -c "from huggingface_hub import snapshot_download; snapshot_download('Qwen/Qwen2.5-0.5B-Instruct',revision='7ae557604adf67be50417f59c2c2f167def9a775',allow_patterns=['*.json','*.safetensors','*.txt'],local_dir='qwen')"
+```
+
+Set the model directory in each shell before running the CLI.
+
+- PowerShell — `$env:LLM_WIKI_MODEL = (Resolve-Path qwen).Path`
+- Bash — `export LLM_WIKI_MODEL="$PWD/qwen"`
+
+### Ingest and query offline
+
+```sh
+python main.py init
+python main.py ingest sources/attention_paper_excerpt.txt sources/backprop_notes.md
+python main.py query "How does attention work?" --verbose --save
+python main.py status
+python main.py lint
+python test_local.py
+```
+
+The end-to-end test uses a temporary workspace with provider keys removed and Hugging Face offline mode enabled. It checks two ingested pages, retrieval of a known fact, saved output and lint. The first CPU run can take several minutes.
+
+Local ingestion copies external source files into `sources/`. Keep personal notes outside version control by setting `LLM_WIKI_ROOT` to a separate working directory. Use unique filenames. The source excerpt is capped at 50,000 characters and generation uses the first 3,072 prompt tokens. Verify answers against the stored text. URL ingestion and deep lint are cloud-only features. Unset `LLM_WIKI_MODEL` to return to cloud mode.
+
+## Cloud mode with the included machine learning example
 
 Use Python 3.12 or later. From a fresh checkout, create a virtual environment and install the CLI. The package includes dotenv and YouTube transcript support. For a locked environment use `uv sync --locked`.
 

@@ -5,8 +5,10 @@ from dotenv import load_dotenv
 load_dotenv()  # Load environment variables from .env if present
 import os
 
-MODEL_NAME = "text-embedding-3-small"
-DIMENSION = 1536
+from llm_wiki.config import LOCAL_MODEL
+
+MODEL_NAME = "local-words-v1" if LOCAL_MODEL else "text-embedding-3-small"
+DIMENSION = 8192 if LOCAL_MODEL else 1536
 
 _client = None
 
@@ -24,7 +26,10 @@ def get_client():
 
 
 def embed(text: str) -> list[float]:
-    """Embed text and return a normalized float vector (length 1536)."""
+    """Embed text and return a normalized float vector."""
+    if LOCAL_MODEL:
+        from llm_wiki.local import vector
+        return vector(text)
     response = get_client().embeddings.create(
         model=MODEL_NAME,
         input=text,

@@ -18,7 +18,7 @@ from rich.table import Table
 
 from llm_wiki import embeddings, prompts
 from llm_wiki import wiki as wiki_mod
-from llm_wiki.config import WIKI_DIR, WikiSchema
+from llm_wiki.config import LOCAL_MODEL, WIKI_DIR, WikiSchema
 from llm_wiki.index import EmbeddingIndex
 from llm_wiki.wiki import WikiPage
 
@@ -48,6 +48,8 @@ def query(question: str, top_k: int = 5, verbose: bool = False, save: bool = Fal
 
     # ── Step 2: Retrieve top-k wiki pages by cosine similarity ───────────────
     results = emb_index.search(query_vec, top_k=top_k)
+    if LOCAL_MODEL:
+        results = [(slug, score) for slug, score in results if score > 0]
 
     if not results:
         console.print("[yellow]No relevant wiki pages found.[/yellow]")
@@ -67,6 +69,7 @@ def query(question: str, top_k: int = 5, verbose: bool = False, save: bool = Fal
     # ── Step 3: Load page bodies and assemble context ─────────────────────────
     context_parts: list[str] = []
     source_titles: list[str] = []
+    source_pages = []
     total_chars = 0
     char_cap = 30_000
 
@@ -75,10 +78,13 @@ def query(question: str, top_k: int = 5, verbose: bool = False, save: bool = Fal
         if page is None:
             continue
         chunk = f"### {page.title}\n\n{page.body}"
+        if LOCAL_MODEL:
+            chunk = chunk[:max(500, 7000 // len(results))]
         if total_chars + len(chunk) > char_cap:
             break
         context_parts.append(chunk)
         source_titles.append(page.title)
+        source_pages.append(page)
         total_chars += len(chunk)
 
     context = "\n\n---\n\n".join(context_parts)
@@ -88,27 +94,32 @@ def query(question: str, top_k: int = 5, verbose: bool = False, save: bool = Fal
     console.print(Panel(f"[bold]{question}[/bold]", title="Question", border_style="blue"))
     console.print()
 
-    client = anthropic.Anthropic()
-    answer_chunks: list[str] = []
+    if LOCAL_MODEL:
+        from llm_wiki.local import generate
+        answer_chunks = [generate(question, context)]
+        print(answer_chunks[0], end="")
+    else:
+        client = anthropic.Anthropic()
+        answer_chunks: list[str] = []
 
-    with client.messages.stream(
-        model=prompts.MODEL,
-        max_tokens=1024,
-        # Cache the answer system prompt — identical across all queries in a session
-        system=[{
-            "type": "text",
-            "text": prompts.ANSWER_SYSTEM,
-            "cache_control": {"type": "ephemeral"},
-        }],
-        messages=[{
-            "role": "user",
-            "content": prompts.answer_user(question, context),
-        }],
-    ) as stream:
-        for text in stream.text_stream:
-            print(text, end="", flush=True)
-            if save:
-                answer_chunks.append(text)
+        with client.messages.stream(
+            model=prompts.MODEL,
+            max_tokens=1024,
+            # Cache the answer system prompt — identical across all queries in a session
+            system=[{
+                "type": "text",
+                "text": prompts.ANSWER_SYSTEM,
+                "cache_control": {"type": "ephemeral"},
+            }],
+            messages=[{
+                "role": "user",
+                "content": prompts.answer_user(question, context),
+            }],
+        ) as stream:
+            for text in stream.text_stream:
+                print(text, end="", flush=True)
+                if save:
+                    answer_chunks.append(text)
 
     print()  # newline after streamed output
     console.print()
@@ -116,23 +127,24 @@ def query(question: str, top_k: int = 5, verbose: bool = False, save: bool = Fal
 
     # ── Step 5: File answer back as a wiki page (Karpathy compounding principle)
     if save:
-        _file_answer_as_page(question, "".join(answer_chunks), source_titles, emb_index)
+        _file_answer_as_page(question, "".join(answer_chunks), source_pages, emb_index)
 
 
 def _file_answer_as_page(
     question: str,
     answer_text: str,
-    source_titles: list[str],
+    source_pages: list[WikiPage],
     emb_index: EmbeddingIndex,
 ) -> None:
     """Save the synthesized answer as a new wiki page and update the embedding index."""
     slug = _slug_from_question(question)
 
     # Avoid overwriting existing schema-managed pages
-    existing_path = WIKI_DIR / f"{slug}.md"
-    if existing_path.exists():
-        # Append suffix to avoid collision
-        slug = slug + "_q"
+    base = slug
+    counter = 1
+    while (WIKI_DIR / f"{slug}.md").exists():
+        slug = f"{base}_q{counter}"
+        counter += 1
 
     title = question.rstrip("?") if len(question) <= 80 else question[:77] + "..."
     body = textwrap.dedent(f"""\
@@ -146,7 +158,7 @@ def _file_answer_as_page(
 
         ## See Also
 
-        {chr(10).join(f'- [[{t.lower().replace(" ", "_")}]]' for t in source_titles)}
+        {chr(10).join(f'- [[{p.slug}]]' for p in source_pages)}
     """).strip()
 
     page = WikiPage(
@@ -154,14 +166,17 @@ def _file_answer_as_page(
         title=title,
         tags=["query-answer"],
         updated=datetime.now(timezone.utc),
-        sources=source_titles,
+        sources=list(dict.fromkeys(src for p in source_pages for src in p.sources)),
         body=body,
     )
     page.to_file()
-    console.print(f"\n  [green]OK[/green] Answer filed → wiki/{slug}.md")
+    console.print(f"\n  [green]OK[/green] Answer filed → {WIKI_DIR.name}/{slug}.md")
 
     # Re-embed and add to index
     vec = embeddings.embed(page.full_text)
     emb_index.upsert(slug, title, vec)
     emb_index.save()
+    if LOCAL_MODEL:
+        from llm_wiki.local import refresh_catalog
+        refresh_catalog()
     console.print(f"  [green]OK[/green] Embedding updated for {slug}")

@@ -10,7 +10,7 @@ from rich.console import Console
 from rich.table import Table
 
 from llm_wiki.config import (
-    EMBEDDINGS_PATH, INDEX_PATH, LOG_PATH, META_DIR, SCHEMA_PATH, SOURCES_DIR, WIKI_DIR,
+    LOCAL_MODEL, EMBEDDINGS_PATH, INDEX_PATH, LOG_PATH, META_DIR, SCHEMA_PATH, SOURCES_DIR, WIKI_DIR,
 )
 
 console = Console(legacy_windows=False)
@@ -60,14 +60,15 @@ def cli() -> None:
 @cli.command()
 def init() -> None:
     """Create wiki directory structure and schema template."""
-    WIKI_DIR.mkdir(exist_ok=True)
+    WIKI_DIR.mkdir(parents=True, exist_ok=True)
     META_DIR.mkdir(exist_ok=True)
     SOURCES_DIR.mkdir(exist_ok=True)
 
     if SCHEMA_PATH.exists():
         console.print("[yellow]schema.json already exists - skipping.[/yellow]")
     else:
-        SCHEMA_PATH.write_text(json.dumps(_DEFAULT_SCHEMA, indent=2), encoding="utf-8")
+        schema = {"wiki_name": "Local notes", "pages": []} if LOCAL_MODEL else _DEFAULT_SCHEMA
+        SCHEMA_PATH.write_text(json.dumps(schema, indent=2), encoding="utf-8")
         console.print(f"[green]OK[/green] Created {SCHEMA_PATH}")
 
     if not INDEX_PATH.exists():
@@ -118,7 +119,7 @@ def ingest(sources: tuple[str, ...], dry_run: bool) -> None:
                 console.print(f"[red]Path not found: {s}[/red]")
                 continue
             if p.is_dir():
-                file_paths.extend(sorted(p.iterdir()))
+                file_paths.extend(sorted(f for f in p.iterdir() if f.is_file() and f.suffix.lower() in {".md", ".txt"}))
             else:
                 file_paths.append(p)
 
@@ -126,6 +127,10 @@ def ingest(sources: tuple[str, ...], dry_run: bool) -> None:
         console.print("[red]No source files or URLs specified.[/red]")
         return
 
+    if LOCAL_MODEL and any(p.suffix.lower() not in {".md", ".txt"} for p in file_paths):
+        raise click.ClickException("Local mode accepts Markdown or plain text.")
+    if LOCAL_MODEL and url_sources:
+        raise click.ClickException("Local mode accepts text files only.")
     if url_sources:
         _ingest_sources(url_sources, dry_run=dry_run)
     if file_paths:
@@ -203,6 +208,8 @@ def list_prompts(category: str | None) -> None:
 @click.option("--fix", is_flag=True, help="Auto-fix stale embeddings by re-embedding all pages.")
 def lint(deep: bool, fix: bool) -> None:
     """Check wiki health: orphans, broken cross-refs, stale embeddings."""
+    if LOCAL_MODEL and deep:
+        raise click.ClickException("Deep lint requires cloud mode. Use lint without --deep.")
     from llm_wiki.lint import lint as _lint
 
     _lint(deep=deep, fix=fix)

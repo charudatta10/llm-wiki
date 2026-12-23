@@ -19,7 +19,8 @@ def find_root() -> Path:
 
 
 ROOT = find_root()
-WIKI_DIR = ROOT / "wiki"
+LOCAL_MODEL = os.environ.get("LLM_WIKI_MODEL", "").strip()
+WIKI_DIR = ROOT / ("wiki-local" if LOCAL_MODEL else "wiki")
 META_DIR = WIKI_DIR / ".meta"
 SOURCES_DIR = ROOT / "sources"
 SCHEMA_PATH = META_DIR / "schema.json"

@@ -18,7 +18,7 @@ from rich.console import Console
 
 from llm_wiki import embeddings, prompts
 from llm_wiki import wiki as wiki_mod
-from llm_wiki.config import INDEX_PATH, LOG_PATH, SOURCES_DIR, WikiSchema
+from llm_wiki.config import LOCAL_MODEL, INDEX_PATH, LOG_PATH, SOURCES_DIR, WikiSchema
 from llm_wiki.index import EmbeddingIndex
 from llm_wiki.wiki import WikiPage
 
@@ -151,6 +151,10 @@ def ingest(source_paths: list[Path], dry_run: bool = False) -> None:
             continue
 
         # ── Step 1: Route - which pages are relevant to this source? ──────────
+        if LOCAL_MODEL:
+            from llm_wiki.local import ingest_page
+            ingest_page(source_path, source_text, emb_index)
+            continue
         schema_summary = "\n".join(schema.summary_lines())
         route_resp = _get_client().messages.create(
             model=prompts.MODEL,
