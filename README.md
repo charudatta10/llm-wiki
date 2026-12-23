@@ -6,14 +6,14 @@ Turn a collection of notes into a Markdown wiki you can question from the comman
 
 ## Try the included machine learning example
 
-Use Python 3.12 or later. From a fresh checkout, create a virtual environment and install the CLI. The embedding module imports `dotenv`, so include `python-dotenv` explicitly.
+Use Python 3.12 or later. From a fresh checkout, create a virtual environment and install the CLI. The package includes dotenv and YouTube transcript support. For a locked environment use `uv sync --locked`.
 
 ```sh
 python -m venv .venv
 # On macOS or Linux
 source .venv/bin/activate
 # In Windows PowerShell use .\.venv\Scripts\Activate.ps1 instead
-python -m pip install -e . python-dotenv
+python -m pip install -e .
 python main.py init
 python main.py status
 ```
@@ -23,9 +23,9 @@ Before ingestion, set two environment variables in your shell. Keep credentials 
 | Variable | Used for |
 | --- | --- |
 | `ANTHROPIC_API_KEY` | Claude page synthesis and answers |
-| `API_KEY` | OpenAI embeddings with `text-embedding-3-small` |
+| `OPENAI_API_KEY` | OpenAI embeddings with `text-embedding-3-small` |
 
-The [embedding client](llm_wiki/embeddings.py) reads the literal name `API_KEY`. Ingestion and queries send content to external providers and can incur charges. Start with the public examples in a disposable checkout because ingestion updates wiki files.
+The [embedding client](llm_wiki/embeddings.py) also accepts the legacy `API_KEY`. Ingestion and queries send content to external providers and can incur charges. Start with the public examples in a disposable checkout because ingestion updates wiki files.
 
 ```sh
 python main.py ingest sources/transformer_applications.md sources/attention_paper_excerpt.txt sources/backprop_notes.md
@@ -35,6 +35,8 @@ python main.py status
 ```
 
 Compare the retrieved page titles and similarity scores with the answer. Check whether the answer explains both how attention weights information and how training changes the model parameters. The exact wording depends on the model and current wiki.
+
+Run `python test_offline.py` to check the pipeline with simulated API responses in a temporary directory.
 
 ## Trace the pipeline
 

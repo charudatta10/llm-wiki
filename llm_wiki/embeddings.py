@@ -15,7 +15,11 @@ def get_client():
     global _client
     if _client is None:
         from openai import OpenAI
-        _client = OpenAI(api_key=os.environ["API_KEY"])
+        key = os.getenv("OPENAI_API_KEY") or os.getenv("API_KEY")
+        if not key:
+            from click import ClickException
+            raise ClickException("Set OPENAI_API_KEY for embeddings.")
+        _client = OpenAI(api_key=key)
     return _client
 
 
